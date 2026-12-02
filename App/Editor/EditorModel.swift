@@ -10,10 +10,23 @@ final class EditorModel {
     private(set) var selectedChapterID: ChapterID?
     var text: String = ""
     var errorMessage: String?
+    private(set) var snapshots: [SnapshotMeta] = []
 
     @ObservationIgnored private let store: DocumentStore
     @ObservationIgnored private var loadedChapter: Chapter?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+
+    /// 当前章节的实时字数
+    var currentWordCount: Int {
+        WordCount.count(text)
+    }
+
+    /// 全书实时字数，当前章节用编辑中的文本计算
+    var totalWordCount: Int {
+        chapters.reduce(0) { result, chapter in
+            result + (chapter.id == selectedChapterID ? currentWordCount : chapter.wordCount)
+        }
+    }
 
     /// 用书的 ID 构造编辑模型
     init(bookID: BookID, store: DocumentStore = AppDependencies.store) {
@@ -43,11 +56,12 @@ final class EditorModel {
         guard selectedChapterID != chapterID else { return }
 
         await saveNow()
-        selectedChapterID = chapterID
 
         do {
             let chapter = try await store.loadChapter(chapterID, in: bookID)
+            // 先读出新章节再切换选中项，避免界面上短暂闪出上一章内容
             loadedChapter = chapter
+            selectedChapterID = chapterID
             text = chapter.body
         } catch {
             errorMessage = error.localizedDescription
@@ -122,5 +136,33 @@ final class EditorModel {
     private func refreshMeta(_ chapter: Chapter) {
         guard let index = chapters.firstIndex(where: { $0.id == chapter.id }) else { return }
         chapters[index] = chapter.meta
+    }
+
+    /// 读取当前章节的快照列表
+    @MainActor
+    func loadSnapshots() async {
+        guard let selectedChapterID else {
+            snapshots = []
+            return
+        }
+
+        do {
+            snapshots = try await store.snapshots(for: selectedChapterID, in: bookID)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// 用快照内容覆盖当前章节并立即保存
+    @MainActor
+    func restore(_ snapshot: SnapshotMeta) async {
+        guard let selectedChapterID else { return }
+
+        do {
+            text = try await store.snapshotContent(snapshot.id, for: selectedChapterID, in: bookID)
+            await saveNow()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }

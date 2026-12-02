@@ -14,12 +14,16 @@
 
 ## 状态
 
-v0.1 开发中，当前范围：
+v0.2 开发中，当前范围：
 
 - [x] 书库：新建／删除书
 - [x] 章节：新建／删除／排序
+- [x] 编辑：STTextView + 可视区语法高亮
 - [x] 编辑：自动保存（防抖 + 原子写入）
-- [ ] 语法高亮、大纲（v0.2）
+- [x] 大纲：从标题生成，点击跳转
+- [x] 字数：本章与全书实时统计
+- [x] 查找：⌘F 查找与逐项跳转
+- [x] 历史版本：自动快照、保留 20 版、可恢复
 - [ ] iCloud 同步（v0.3）
 - [ ] 导出 EPUB（v0.4）
 
@@ -41,8 +45,8 @@ make test               # 运行 Core 包单元测试
 project.yml                     # 工程定义（唯一真相源）
 Packages/DropScriptCore/        # 纯逻辑：模型、存储、Markdown，无 UI 依赖
 App/                            # SwiftUI 界面
-  Library/                      # 书库窗口
-  Editor/                       # 每本书一个独立窗口
+  Library/                      # 书库
+  Editor/                       # 书内编辑页（章节列表 + 编辑区）
   Inbox/                        # 灵感收件箱
 docs/design.md                  # 完整技术方案
 AGENTS.md                       # 给 AI 助手的项目上下文与约定
@@ -61,7 +65,7 @@ Documents/
   Inbox/                        # 碎片灵感，一条一个文件
 ```
 
-派生数据（永远本地、不同步、可重建）：`~/Library/Application Support/com.dubaohao.dropscript/`
+派生数据（永远本地、不同步、可重建）：`~/Library/Application Support/com.dubaohao.dropscript/`，其中 `Snapshots/` 保存章节历史版本。
 
 ## 技术选型
 
@@ -70,7 +74,7 @@ Documents/
 | UI | SwiftUI 多平台（非 Catalyst） |
 | 最低版本 | macOS 14 / iOS 17 |
 | 工程 | XcodeGen |
-| Markdown 解析 | apple/swift-markdown（v0.2 接入） |
-| 编辑器 | v0.1 用 `TextEditor`，v0.2 换 STTextView |
+| Markdown 解析 | 轻量自研扫描器（v0.2），apple/swift-markdown 后续接入 |
+| 编辑器 | STTextView（v0.2 起，隔离在 `ChapterEditorView.swift`） |
 
 详细取舍见 [docs/design.md](docs/design.md)。

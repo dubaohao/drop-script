@@ -18,6 +18,9 @@ settings:
 packages:
   DropScriptCore:
     path: Packages/DropScriptCore
+  STTextView:
+    url: https://github.com/krzyzanowskim/STTextView
+    exactVersion: "2.4.1"
 
 targets:
   DropScript:
@@ -28,6 +31,8 @@ targets:
     dependencies:
       - package: DropScriptCore
         product: DropScriptCore
+      - package: STTextView
+        product: STTextView
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dubaohao.dropscript

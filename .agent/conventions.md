@@ -32,8 +32,8 @@ drop-script 是一个**跨端写书 App**，适配 macOS 与 iPhone。核心定�
 | Bundle ID | `com.dubaohao.dropscript` |
 | 工程生成 | XcodeGen（`project.yml` 是唯一真相源，`.xcodeproj` 不入库） |
 | 核心逻辑 | 本地 SwiftPM 包 `Packages/DropScriptCore` |
-| Markdown | apple/swift-markdown（后续接入） |
-| 编辑器 | v0.1 用 SwiftUI `TextEditor`，STTextView 接入点已隔离 |
+| Markdown | 自研轻量语法扫描（`MarkdownSyntax`），apple/swift-markdown 待接入 |
+| 编辑器 | STTextView（TextKit 2），只允许出现在 `App/Editor/ChapterEditorView.swift` |
 
 ## 目录结构
 
@@ -115,16 +115,18 @@ Documents/
 ~/Library/Application Support/com.dubaohao.dropscript/
   Library.sqlite
   Caches/
+  Snapshots/<bookUUID>/<chapterUUID>/   # 章节历史版本，每章最多 20 份
 ```
 
 ## 已知坑（改代码前必看）
 
-1. **中文输入法**：`hasMarkedText == true` 期间不要刷新语法高亮，否则候选词会跳光标。
+1. **中文输入法**：`hasMarkedText == true` 期间不要刷新语法高亮、不要替换文本，否则候选词会跳光标。
 2. **Markdown round-trip**：编辑期间保留原始文本，不要每次输入都从 AST 重新序列化，否则格式会被规范化。
-3. **iCloud**：`.sqlite` 等高频写入文件不能放进同步目录；多设备写同一文件会产生冲突副本。
-4. **未登录 iCloud**：必须能降级到本地根，不允许打不开 App。
+3. **语法高亮**：只给可视区附近上色，且属性写入期间要防止 `textViewDidChangeText` 回环。
+4. **iCloud**：`.sqlite` 等高频写入文件不能放进同步目录；多设备写同一文件会产生冲突副本。
+5. **未登录 iCloud**：必须能降级到本地根，不允许打不开 App。
 
 ## 当前阶段
 
-v0.1：书库 + 章节增删排序 + 编辑 + 自动保存 + 重启恢复。
+v0.2：STTextView 编辑器、可视区语法高亮、大纲、实时字数、查找、历史快照。
 同步、导出、AI 均未开始，不要提前实现。

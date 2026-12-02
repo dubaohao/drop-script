@@ -44,6 +44,12 @@ public protocol DocumentStore: Sendable {
     /// 重排章节顺序
     func reorderChapters(in book: BookID, order: [ChapterID]) async throws
 
+    /// 列出某章节的本地快照，按时间从新到旧
+    func snapshots(for chapter: ChapterID, in book: BookID) async throws -> [SnapshotMeta]
+
+    /// 读取指定快照的正文
+    func snapshotContent(_ id: SnapshotID, for chapter: ChapterID, in book: BookID) async throws -> String
+
     /// 创建一条新的事件流，支持多个订阅者同时监听
     func makeChangeStream() -> AsyncStream<StoreEvent>
 }

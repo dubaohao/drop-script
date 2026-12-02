@@ -18,9 +18,9 @@
 | Bundle ID | `com.dubaohao.dropscript` |
 | iCloud 容器 | `iCloud.com.dubaohao.dropscript`（v0.3 再接） |
 | 工程生成 | XcodeGen（`project.yml` 是唯一真相源） |
-| 编辑器内核 | v0.1 用 `TextEditor`，v0.2 换 STTextView |
-| Markdown 解析 | apple/swift-markdown（v0.2） |
-| 预览渲染 | swift-markdown-ui（v0.2） |
+| 编辑器内核 | STTextView（TextKit 2，v0.2 起） |
+| Markdown 解析 | 轻量自研扫描器（v0.2），apple/swift-markdown 后续接入 |
+| 预览渲染 | swift-markdown-ui（v0.4） |
 
 ## 3. 分层架构
 
@@ -109,10 +109,12 @@ source: manual
 ## 5. 编辑器
 
 ```
-左/中：文本编辑区（源码模式 + 高亮）
-右/切换：Markdown 实时预览
-底层：swift-markdown AST（供应大纲、字数、导出）
+编辑区：STTextView（TextKit 2）+ 可视区语法高亮
+结构来源：MarkdownSyntax 扫描 tokens -> 大纲 / 字数 / 后续导出
 ```
+
+STTextView 只允许出现在 `App/Editor/ChapterEditorView.swift`，其他层不得感知。
+高亮只处理可视区前后各一段文本，每次输入按 80ms 合并刷新；输入法处于候选词状态时跳过。
 
 必须自己实现：自动保存防抖、原子写入、快捷键、拖图入 `assets/`、查找替换、专注模式。
 
@@ -145,7 +147,7 @@ iOS 与 macOS 行为一致，不需要写平台分支。
 | 能力 | 方案 | 阶段 |
 | --- | --- | --- |
 | 跨设备同步 | iCloud Drive 容器，根目录可切换 | v0.3 |
-| 日常版本回滚 | `.snapshots/` 每章保留最近 20 版 | v0.2 |
+| 日常版本回滚 | `.snapshots/` 每章保留最近 20 版（存于 Application Support） | v0.2 |
 | Git | 不做内置，可选出「导出为仓库」 | 不做 |
 
 接 iCloud 时的两个必做项：

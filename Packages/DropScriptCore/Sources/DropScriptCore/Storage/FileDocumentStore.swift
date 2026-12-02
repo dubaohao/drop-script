@@ -4,6 +4,7 @@ import Foundation
 /// 每本书一个目录，每章一个 .md 文件，书级元数据存 book.json。
 public actor FileDocumentStore: DocumentStore {
     private let paths: Paths
+    private let snapshotStore: SnapshotStore
     /// 广播器不参与 actor 隔离，便于从任意上下文创建订阅流
     private nonisolated let broadcaster = ChangeBroadcaster()
     private let fileManager = FileManager.default
@@ -12,8 +13,21 @@ public actor FileDocumentStore: DocumentStore {
     private let isoFormatter: ISO8601DateFormatter
 
     /// 用路径布局构造存储实现
-    public init(paths: Paths) {
+    /// - Parameters:
+    ///   - paths: 用户内容与派生数据的路径布局
+    ///   - snapshotLimit: 每章保留的快照数量上限
+    ///   - snapshotInterval: 两次自动快照之间的最小间隔（秒）
+    public init(
+        paths: Paths,
+        snapshotLimit: Int = 20,
+        snapshotInterval: TimeInterval = 300
+    ) {
         self.paths = paths
+        self.snapshotStore = SnapshotStore(
+            root: paths.snapshotsDirectory,
+            limit: snapshotLimit,
+            minimumInterval: snapshotInterval
+        )
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -78,8 +92,10 @@ public actor FileDocumentStore: DocumentStore {
     /// 删除一本书及其全部内容
     public func deleteBook(_ id: BookID) async throws {
         let directory = paths.bookDirectory(id)
-        guard fileManager.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
-        try fileManager.removeItem(at: directory)
+        if fileManager.fileExists(atPath: directory.path(percentEncoded: false)) {
+            try fileManager.removeItem(at: directory)
+        }
+        try? await snapshotStore.removeAll(bookID: id)
         broadcaster.send(.booksChanged)
     }
 
@@ -105,6 +121,8 @@ public actor FileDocumentStore: DocumentStore {
 
         try writeChapter(updated, in: book)
         try touchBook(book)
+        // 快照失败不影响正文保存
+        try? await snapshotStore.snapshotIfNeeded(chapter: updated, bookID: book)
         broadcaster.send(.chapterChanged(book, chapter.id))
         return updated
     }
@@ -133,6 +151,7 @@ public actor FileDocumentStore: DocumentStore {
         bookMeta.chapterOrder.removeAll { $0 == id }
         bookMeta.updatedAt = Date()
         try writeBook(bookMeta)
+        try? await snapshotStore.removeAll(chapter: id, bookID: book)
         broadcaster.send(.chaptersChanged(book))
     }
 
@@ -156,6 +175,18 @@ public actor FileDocumentStore: DocumentStore {
     /// 创建一条新的事件流，支持多个订阅者同时监听
     public nonisolated func makeChangeStream() -> AsyncStream<StoreEvent> {
         broadcaster.makeStream()
+    }
+
+    // MARK: - 快照
+
+    /// 列出某章节的本地快照，按时间从新到旧
+    public func snapshots(for chapter: ChapterID, in book: BookID) async throws -> [SnapshotMeta] {
+        try await snapshotStore.list(chapter: chapter, bookID: book)
+    }
+
+    /// 读取指定快照的正文
+    public func snapshotContent(_ id: SnapshotID, for chapter: ChapterID, in book: BookID) async throws -> String {
+        try await snapshotStore.content(of: id, chapter: chapter, bookID: book)
     }
 
     // MARK: - 私有：书

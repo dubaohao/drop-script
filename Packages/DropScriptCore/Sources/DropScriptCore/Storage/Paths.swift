@@ -5,10 +5,20 @@ import Foundation
 public struct Paths: Sendable {
     /// 用户内容根目录
     public let root: URL
+    /// 派生数据根目录（索引、缓存、快照），永远留在本地
+    public let derivedRoot: URL
 
     /// 用指定根目录构造路径布局
-    public init(root: URL) {
+    public init(root: URL, derivedRoot: URL = Paths.defaultDerivedRoot()) {
         self.root = root
+        self.derivedRoot = derivedRoot
+    }
+
+    /// 默认派生数据根目录：Application Support 下的应用专属目录
+    public static func defaultDerivedRoot() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base.appending(path: "com.dubaohao.dropscript", directoryHint: .isDirectory)
     }
 
     /// 默认根目录：沙盒内直接用 App 的 Documents；未开沙盒时用户 Documents 是真实「文稿」目录，
@@ -55,5 +65,10 @@ public struct Paths: Sendable {
     /// 某个章节的 Markdown 文件
     public func chapterFile(_ chapter: ChapterID, in book: BookID) -> URL {
         chaptersDirectory(in: book).appending(path: "\(chapter.rawValue).md")
+    }
+
+    /// 快照根目录，位于派生数据根下，不随书稿同步
+    public var snapshotsDirectory: URL {
+        derivedRoot.appending(path: "Snapshots", directoryHint: .isDirectory)
     }
 }
