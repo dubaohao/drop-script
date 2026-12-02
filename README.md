@@ -14,7 +14,7 @@
 
 ## 状态
 
-v0.2 开发中，当前范围：
+v0.3 开发中，当前范围：
 
 - [x] 书库：新建／删除书
 - [x] 章节：新建／删除／排序
@@ -24,7 +24,7 @@ v0.2 开发中，当前范围：
 - [x] 字数：本章与全书实时统计
 - [x] 查找：⌘F 查找与逐项跳转
 - [x] 历史版本：自动快照、保留 20 版、可恢复
-- [ ] iCloud 同步（v0.3）
+- [x] iCloud 同步：根目录可切换、首次迁移备份、冲突保留双方、未登录降级
 - [ ] 导出 EPUB（v0.4）
 
 ## 快速开始
@@ -54,7 +54,7 @@ AGENTS.md                       # 给 AI 助手的项目上下文与约定
 
 ## 数据放在哪
 
-用户内容（未来整体迁入 iCloud 容器）：
+用户内容（启用 iCloud 后根目录切到 iCloud 容器的 `Documents/`，内部结构不变）：
 
 ```
 Documents/
@@ -65,7 +65,7 @@ Documents/
   Inbox/                        # 碎片灵感，一条一个文件
 ```
 
-派生数据（永远本地、不同步、可重建）：`~/Library/Application Support/com.dubaohao.dropscript/`，其中 `Snapshots/` 保存章节历史版本。
+派生数据（永远本地、不同步、可重建）：`~/Library/Application Support/com.dubaohao.dropscript/`，其中 `Snapshots/` 保存章节历史版本，`MigrationBackups/` 保存首次启用 iCloud 前的整目录备份。
 
 ## 技术选型
 

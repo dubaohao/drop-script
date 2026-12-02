@@ -29,7 +29,7 @@ final class EditorModel {
     }
 
     /// 用书的 ID 构造编辑模型
-    init(bookID: BookID, store: DocumentStore = AppDependencies.store) {
+    init(bookID: BookID, store: DocumentStore) {
         self.bookID = bookID
         self.store = store
     }

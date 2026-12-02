@@ -5,6 +5,7 @@ import Foundation
 public actor FileDocumentStore: DocumentStore {
     private let paths: Paths
     private let snapshotStore: SnapshotStore
+    private let conflictResolver: ConflictResolver
     /// 广播器不参与 actor 隔离，便于从任意上下文创建订阅流
     private nonisolated let broadcaster = ChangeBroadcaster()
     private let fileManager = FileManager.default
@@ -17,10 +18,12 @@ public actor FileDocumentStore: DocumentStore {
     ///   - paths: 用户内容与派生数据的路径布局
     ///   - snapshotLimit: 每章保留的快照数量上限
     ///   - snapshotInterval: 两次自动快照之间的最小间隔（秒）
+    ///   - conflictResolver: iCloud 冲突版本归档器，测试可注入
     public init(
         paths: Paths,
         snapshotLimit: Int = 20,
-        snapshotInterval: TimeInterval = 300
+        snapshotInterval: TimeInterval = 300,
+        conflictResolver: ConflictResolver = ConflictResolver()
     ) {
         self.paths = paths
         self.snapshotStore = SnapshotStore(
@@ -28,6 +31,7 @@ public actor FileDocumentStore: DocumentStore {
             limit: snapshotLimit,
             minimumInterval: snapshotInterval
         )
+        self.conflictResolver = conflictResolver
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -197,16 +201,19 @@ public actor FileDocumentStore: DocumentStore {
         try fileManager.createDirectory(at: paths.inboxDirectory, withIntermediateDirectories: true)
     }
 
-    /// 从书目录读取 book.json
+    /// 从书目录读取 book.json。
+    /// 读取前先归档 iCloud 冲突版本，保证当前顺序不被静默覆盖。
     private func readBook(at directory: URL) throws -> Book {
-        let data = try Data(contentsOf: directory.appending(path: "book.json"))
+        let url = directory.appending(path: "book.json")
+        archiveConflicts(at: url)
+        let data = try CoordinatedIO.readData(at: url)
         return try decoder.decode(Book.self, from: data)
     }
 
-    /// 原子写入 book.json
+    /// 协调写入 book.json，保证 iCloud 同步下写入安全
     private func writeBook(_ book: Book) throws {
         let data = try encoder.encode(book)
-        try AtomicWriter.write(data, to: paths.bookFile(in: book.id))
+        try CoordinatedIO.write(data, to: paths.bookFile(in: book.id))
     }
 
     /// 刷新书的修改时间，用于书库排序
@@ -245,9 +252,12 @@ public actor FileDocumentStore: DocumentStore {
         return result
     }
 
-    /// 读取章节文件并解析 front-matter
+    /// 读取章节文件并解析 front-matter。
+    /// 读取前先归档 iCloud 冲突版本，双方内容都保留在磁盘上。
     private func readChapter(_ id: ChapterID, in book: BookID) throws -> Chapter {
-        let text = try String(contentsOf: paths.chapterFile(id, in: book), encoding: .utf8)
+        let url = paths.chapterFile(id, in: book)
+        archiveConflicts(at: url)
+        let text = try CoordinatedIO.readString(at: url)
         let (frontMatter, body) = FrontMatter.parse(text)
 
         return Chapter(
@@ -260,7 +270,7 @@ public actor FileDocumentStore: DocumentStore {
         )
     }
 
-    /// 组装 front-matter 与正文后原子写入章节文件
+    /// 组装 front-matter 与正文后协调写入章节文件
     private func writeChapter(_ chapter: Chapter, in book: BookID) throws {
         let frontMatter = FrontMatter([
             "id": chapter.id.rawValue,
@@ -270,17 +280,22 @@ public actor FileDocumentStore: DocumentStore {
             "revision": String(chapter.revision),
             "wordCount": String(WordCount.count(chapter.body))
         ])
-        try AtomicWriter.write(
+        try CoordinatedIO.write(
             frontMatter.render() + chapter.body,
             to: paths.chapterFile(chapter.id, in: book)
         )
     }
 
-    /// 返回章节目录下所有 Markdown 文件
+    /// 返回章节目录下所有 Markdown 文件，排除冲突副本
     private func chapterFiles(in book: BookID) throws -> [URL] {
         let directory = paths.chaptersDirectory(in: book)
         guard fileManager.fileExists(atPath: directory.path(percentEncoded: false)) else { return [] }
         return try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "md" }
+            .filter { $0.pathExtension == "md" && !ConflictNaming.isConflictFile($0) }
+    }
+
+    /// 归档某个文件的 iCloud 冲突版本；归档失败不阻塞正文读取
+    private func archiveConflicts(at url: URL) {
+        try? conflictResolver.archiveConflicts(of: url)
     }
 }

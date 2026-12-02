@@ -60,7 +60,7 @@ CHANGELOG.md                         # 面向用户的版本变更记录
 .trae/rules/project.md               # Trae 专属入口（只做指针）
 ```
 
-尚未实现：`App/Inbox/`（灵感收件箱，v0.4）、同步、导出、AI。
+尚未实现：`App/Inbox/`（灵感收件箱，v0.4）、导出、AI。
 
 ## 常用命令
 
@@ -116,7 +116,15 @@ Documents/
   Library.sqlite
   Caches/
   Snapshots/<bookUUID>/<chapterUUID>/   # 章节历史版本，每章最多 20 份
+  MigrationBackups/<时间戳>/            # 首次启用 iCloud 前的本地整目录备份
 ```
+
+接 iCloud 后（v0.3），用户内容根会切换到 `<iCloud 容器>/Documents`，相对结构不变；
+快照与迁移备份仍留在本机 Application Support。
+
+- 启动时由 `StorageBootstrapper` 解析根目录：iCloud 可用就用容器，未登录 / 未授权 / 容器不可用 / 迁移失败都降级本地，绝不打不开。
+- 首次启用 iCloud 时由 `StorageMigrator` 把本地书稿复制过去：只复制云端不存在的书与收件箱文件，迁移前先整体备份，幂等可重复执行。
+- 冲突版本不合并正文，另存为 `chapters/<chapterID>.conflict-<时间戳>.md`（`book.json` 同理），并按文件名排除，不进入章节列表。
 
 ## 已知坑（改代码前必看）
 
@@ -124,9 +132,10 @@ Documents/
 2. **Markdown round-trip**：编辑期间保留原始文本，不要每次输入都从 AST 重新序列化，否则格式会被规范化。
 3. **语法高亮**：只给可视区附近上色，且属性写入期间要防止 `textViewDidChangeText` 回环。
 4. **iCloud**：`.sqlite` 等高频写入文件不能放进同步目录；多设备写同一文件会产生冲突副本。
-5. **未登录 iCloud**：必须能降级到本地根，不允许打不开 App。
+5. **未登录 iCloud**：必须能降级到本地根，不允许打不开 App；迁移失败也要降级，不能让用户看到空书库。
+6. **iCloud 占位文件与冲突**：书稿读写统一走 `CoordinatedIO`（`NSFileCoordinator`），否则第二台设备上未下载的章节会读失败；冲突版本由 `ConflictResolver` 归档为 `.conflict-<时间>` 文件，不得自动合并。
 
 ## 当前阶段
 
-v0.2：STTextView 编辑器、可视区语法高亮、大纲、实时字数、查找、历史快照。
-同步、导出、AI 均未开始，不要提前实现。
+v0.3：iCloud 同步（根目录可切换）、首次迁移与备份、冲突归档、未登录 / 迁移失败降级。
+导出与 AI 未开始，不要提前实现。

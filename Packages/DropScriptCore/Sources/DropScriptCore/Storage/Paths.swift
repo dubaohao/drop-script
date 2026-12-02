@@ -2,7 +2,7 @@ import Foundation
 
 /// 用户内容在磁盘上的路径布局。
 /// 根目录可切换：本地阶段是沙盒 Documents，接 iCloud 时换成 ubiquity 容器的 Documents，相对结构完全一致。
-public struct Paths: Sendable {
+public struct Paths: Sendable, Equatable {
     /// 用户内容根目录
     public let root: URL
     /// 派生数据根目录（索引、缓存、快照），永远留在本地

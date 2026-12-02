@@ -8,10 +8,10 @@ final class LibraryModel {
     private(set) var isLoading = false
     var errorMessage: String?
 
-    @ObservationIgnored private let store: DocumentStore
+    @ObservationIgnored let store: DocumentStore
 
     /// 用存储实现构造书库模型
-    init(store: DocumentStore = AppDependencies.store) {
+    init(store: DocumentStore) {
         self.store = store
     }
 

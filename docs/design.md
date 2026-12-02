@@ -146,14 +146,44 @@ iOS 与 macOS 行为一致，不需要写平台分支。
 
 | 能力 | 方案 | 阶段 |
 | --- | --- | --- |
-| 跨设备同步 | iCloud Drive 容器，根目录可切换 | v0.3 |
+| 跨设备同步 | iCloud Drive 容器，启动时根目录可切换 | v0.3 已实现（需签名与 Team ID） |
+| 首次迁移 | 本地书稿复制到 iCloud，迁移前整目录备份 | v0.3 已实现 |
+| 冲突处理 | 保留双方，生成 `.conflict-<时间>` 副本，绝不自动合并正文 | v0.3 已实现 |
 | 日常版本回滚 | `.snapshots/` 每章保留最近 20 版（存于 Application Support） | v0.2 |
 | Git | 不做内置，可选出「导出为仓库」 | 不做 |
 
-接 iCloud 时的两个必做项：
+### 7.1 根目录解析与降级
 
-1. 未登录 iCloud 时降级到本地根，不能打不开
-2. 冲突一律「保留双方 + 生成 `.conflict-<时间>.md`」，绝不自动合并正文
+启动时由 `StorageBootstrapper` 在后台查询 iCloud 容器（不在主线程阻塞）：
+
+- 可用：用户内容根切到 `<iCloud 容器>/Documents`，相对结构不变；
+- 未登录 / 未授权 / 容器不可用：降级到本地根，书库照常打开；
+- 迁移有失败：同样降级本地，避免用户只看到云端空书库。
+
+派生数据（快照、迁移备份）始终留在本机 `Application Support`，不进同步目录。
+
+### 7.2 首次迁移
+
+`StorageMigrator` 只复制云端不存在的书目录与收件箱文件，绝不覆盖云端已有内容；
+迁移前把本地根整体复制到 `Application Support/com.dubaohao.dropscript/MigrationBackups/<时间戳>/`。
+迁移幂等：重复执行没有可复制内容时不会重复复制，也不会生成新备份。
+
+### 7.3 冲突与占位文件
+
+- 读取章节 / `book.json` 前用 `ConflictResolver` 收集 `NSFileVersion` 的未解决冲突，另存为 `.conflict-<时间>` 副本，当前文件保持不变。
+- 冲突副本按文件名过滤，不进入章节列表。
+- 书稿读写统一走 `CoordinatedIO`（`NSFileCoordinator`）：第二台设备上尚未下载的占位文件会在协调读取时等待下载。
+
+### 7.4 启用 iCloud 的步骤
+
+仓库根目录提供 `DropScript.entitlements` 模板（容器 `iCloud.com.dubaohao.dropscript`）。
+
+1. 在 Apple Developer 后台为本 Bundle ID 开启 iCloud Documents；
+2. 在 `project.yml` 删除 `CODE_SIGNING_ALLOWED: NO` / `CODE_SIGNING_REQUIRED: NO` / `CODE_SIGN_IDENTITY`，填 `DEVELOPMENT_TEAM`；
+3. 取消 `CODE_SIGN_ENTITLEMENTS: DropScript.entitlements` 的注释；
+4. `make project` 重新生成工程。
+
+未完成签名的构建会因拿不到 ubiquity 容器而自动降级到本地存储，不影响日常开发。
 
 ## 8. 里程碑
 

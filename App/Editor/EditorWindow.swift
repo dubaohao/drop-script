@@ -7,8 +7,8 @@ struct EditorWindow: View {
     @Environment(\.scenePhase) private var scenePhase
 
     /// 用书的 ID 构造窗口，并创建编辑模型
-    init(bookID: BookID) {
-        _model = State(initialValue: EditorModel(bookID: bookID))
+    init(bookID: BookID, store: DocumentStore) {
+        _model = State(initialValue: EditorModel(bookID: bookID, store: store))
     }
 
     var body: some View {

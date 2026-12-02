@@ -3,57 +3,93 @@ import DropScriptCore
 
 /// 书库窗口：列出所有书，支持新建、打开与删除
 struct LibraryView: View {
-    @Environment(LibraryModel.self) private var model
+    @State private var model: LibraryModel
+    /// 本次启动的存储位置，用于展示「iCloud / 本地」与降级原因
+    private let location: StorageLocation?
+    /// 首次启用 iCloud 时的迁移结果
+    private let migration: MigrationResult?
 
     /// 书库到编辑页的导航栈，保证在同一个窗口内打开这本书
     @State private var path: [BookID] = []
     @State private var isCreating = false
     @State private var newBookTitle = ""
     @State private var bookPendingDeletion: BookMeta?
+    @State private var showsMigrationNotice = true
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// 用存储实现与存储状态构造书库
+    init(store: DocumentStore, location: StorageLocation? = nil, migration: MigrationResult? = nil) {
+        _model = State(initialValue: LibraryModel(store: store))
+        self.location = location
+        self.migration = migration
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
-            content
-                .navigationTitle("书库")
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            isCreating = true
-                        } label: {
-                            Label("新建", systemImage: "plus")
-                        }
-                    }
-                }
-                .task { await model.reload() }
-                .navigationDestination(for: BookID.self) { bookID in
-                    EditorWindow(bookID: bookID)
-                }
-                .alert("新建书稿", isPresented: $isCreating) {
-                    TextField("书名", text: $newBookTitle)
-                    Button("创建") {
-                        let title = newBookTitle
-                        newBookTitle = ""
-                        Task { await model.createBook(title: title) }
-                    }
-                    Button("取消", role: .cancel) { newBookTitle = "" }
-                }
-                .alert(
-                    "删除《\(bookPendingDeletion?.title ?? "")》？",
-                    isPresented: Binding(
-                        get: { bookPendingDeletion != nil },
-                        set: { if !$0 { bookPendingDeletion = nil } }
+            VStack(spacing: 0) {
+                if showsMigrationNotice, let migration, migration.didMigrate {
+                    noticeBanner(
+                        text: migrationMessage(migration),
+                        systemImage: "arrow.up.icloud",
+                        help: migration.backupURL.map { "原数据备份在：\($0.path(percentEncoded: false))" },
+                        showsClose: true
                     )
-                ) {
-                    Button("删除", role: .destructive) {
-                        if let book = bookPendingDeletion {
-                            Task { await model.deleteBook(book.id) }
-                        }
-                        bookPendingDeletion = nil
-                    }
-                    Button("取消", role: .cancel) { bookPendingDeletion = nil }
-                } message: {
-                    Text("书稿目录会被整体删除，无法恢复。")
                 }
+
+                if let reason = location?.fallbackReason {
+                    noticeBanner(text: reason, systemImage: "exclamationmark.icloud")
+                }
+
+                content
+            }
+            .navigationTitle("书库")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        isCreating = true
+                    } label: {
+                        Label("新建", systemImage: "plus")
+                    }
+                }
+                ToolbarItem(placement: .automatic) {
+                    storageStatusLabel
+                }
+            }
+            .task { await model.reload() }
+            .onChange(of: scenePhase) { _, newPhase in
+                // 回到前台时重新读一次，尽量拿到其他设备同步过来的书
+                guard newPhase == .active else { return }
+                Task { await model.reload() }
+            }
+            .navigationDestination(for: BookID.self) { bookID in
+                EditorWindow(bookID: bookID, store: model.store)
+            }
+            .alert("新建书稿", isPresented: $isCreating) {
+                TextField("书名", text: $newBookTitle)
+                Button("创建") {
+                    let title = newBookTitle
+                    newBookTitle = ""
+                    Task { await model.createBook(title: title) }
+                }
+                Button("取消", role: .cancel) { newBookTitle = "" }
+            }
+            .alert(
+                "删除《\(bookPendingDeletion?.title ?? "")》？",
+                isPresented: Binding(
+                    get: { bookPendingDeletion != nil },
+                    set: { if !$0 { bookPendingDeletion = nil } }
+                )
+            ) {
+                Button("删除", role: .destructive) {
+                    if let book = bookPendingDeletion {
+                        Task { await model.deleteBook(book.id) }
+                    }
+                    bookPendingDeletion = nil
+                }
+                Button("取消", role: .cancel) { bookPendingDeletion = nil }
+            } message: {
+                Text("书稿目录会被整体删除，无法恢复。")
+            }
         }
     }
 
@@ -83,6 +119,66 @@ struct LibraryView: View {
                 }
             }
         }
+    }
+
+    /// 工具栏右侧的存储位置标识
+    @ViewBuilder
+    private var storageStatusLabel: some View {
+        if let location {
+            Label(
+                location.kind == .iCloud ? "iCloud" : "本地",
+                systemImage: location.kind == .iCloud ? "icloud" : "internaldrive"
+            )
+            .font(.caption)
+            .foregroundStyle(location.kind == .iCloud ? Color.accentColor : Color.secondary)
+            .help(location.kind == .iCloud
+                  ? "书稿存放在 iCloud，可在其他设备继续写"
+                  : (location.fallbackReason ?? "书稿存放在本机"))
+        }
+    }
+
+    /// 顶部提示条：图标 + 文案，可选关闭按钮与悬浮说明
+    private func noticeBanner(
+        text: String,
+        systemImage: String,
+        help: String? = nil,
+        showsClose: Bool = false
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .foregroundStyle(.secondary)
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help(help ?? text)
+            Spacer(minLength: 0)
+            if showsClose {
+                Button {
+                    showsMigrationNotice = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("关闭提示")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.thinMaterial)
+    }
+
+    /// 把迁移结果拼成一句用户能看懂的话
+    private func migrationMessage(_ result: MigrationResult) -> String {
+        var parts: [String] = []
+        if !result.copiedBooks.isEmpty {
+            parts.append("\(result.copiedBooks.count) 本书")
+        }
+        if result.copiedInboxFiles > 0 {
+            parts.append("\(result.copiedInboxFiles) 条灵感")
+        }
+        return "已把 \(parts.joined(separator: "、")) 迁移到 iCloud，原数据已备份"
     }
 }
 

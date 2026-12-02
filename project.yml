@@ -44,8 +44,12 @@ targets:
         SUPPORTS_MACCATALYST: NO
         ENABLE_PREVIEWS: YES
         # 本地开发不签名，clone 下来即可编译。
-        # 要上真机 / TestFlight 时，把下面三项删掉并填上 DEVELOPMENT_TEAM。
+        # 要启用 iCloud 同步：删掉下面三项，填上 DEVELOPMENT_TEAM，并取消更下方的
+        # CODE_SIGN_ENTITLEMENTS 注释（能力见仓库根目录 DropScript.entitlements）。
         CODE_SIGN_STYLE: Automatic
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: "-"
+        # 拿到 Apple Developer Team ID 后启用：
+        # DEVELOPMENT_TEAM: XXXXXXXXXX
+        # CODE_SIGN_ENTITLEMENTS: DropScript.entitlements
