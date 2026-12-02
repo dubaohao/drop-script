@@ -6,6 +6,8 @@ struct EditorWindow: View {
     @State private var model: EditorModel
     @State private var aiModel: AIPanelModel
     @State private var showsAI = false
+    /// iOS 上章节侧栏以抽屉（sheet）形式出现
+    @State private var showsChapters = false
     @Environment(\.scenePhase) private var scenePhase
 
     /// 用书的 ID 构造窗口，并创建编辑模型与 AI 面板模型
@@ -24,9 +26,13 @@ struct EditorWindow: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            // macOS 宽度充足，章节侧栏与正文并排
+            #if os(macOS)
             ChapterSidebar(model: model)
                 .frame(minWidth: 180, idealWidth: 220, maxWidth: 280)
             Divider()
+            #endif
+
             ChapterEditorView(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -39,6 +45,16 @@ struct EditorWindow: View {
             #endif
         }
         .toolbar {
+            // iOS 屏幕窄，章节侧栏收进抽屉，用工具栏按钮唤起
+            #if os(iOS)
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showsChapters = true
+                } label: {
+                    Label("章节", systemImage: "list.bullet")
+                }
+            }
+            #endif
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     showsAI.toggle()
@@ -48,6 +64,22 @@ struct EditorWindow: View {
             }
         }
         #if os(iOS)
+        .sheet(isPresented: $showsChapters) {
+            NavigationStack {
+                ChapterSidebar(model: model)
+                    .navigationTitle(model.bookTitle.isEmpty ? "未命名" : model.bookTitle)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showsChapters = false }
+                        }
+                    }
+                    // 选中章节后自动收起抽屉，直接回到正文
+                    .onChange(of: model.selectedChapterID) {
+                        showsChapters = false
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $showsAI) {
             AIPanelView(model: aiModel, onClose: { showsAI = false })
         }

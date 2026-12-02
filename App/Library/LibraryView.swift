@@ -49,6 +49,11 @@ struct LibraryView: View {
         ZStack {
             NavigationStack(path: $path) {
             VStack(spacing: 0) {
+                #if os(iOS)
+                // iOS 把标题与操作按钮放在同一行，替代系统导航栏
+                phoneHeader
+                #endif
+
                 if showsMigrationNotice, let migration, migration.didMigrate {
                     noticeBanner(
                         text: migrationMessage(migration),
@@ -65,6 +70,7 @@ struct LibraryView: View {
                 content
             }
             .navigationTitle("书库")
+            #if os(macOS)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -89,10 +95,10 @@ struct LibraryView: View {
                     .labelsHidden()
                     .help("切换列表 / 书架")
                 }
-                ToolbarItem(placement: .automatic) {
-                    storageStatusLabel
-                }
             }
+            #else
+            .toolbar(.hidden, for: .navigationBar)
+            #endif
             .task { await model.reload() }
             .onChange(of: scenePhase) { _, newPhase in
                 // 回到前台时重新读一次，尽量拿到其他设备同步过来的书
@@ -323,27 +329,50 @@ struct LibraryView: View {
     }
 
     /// 把持久化的字符串映射成展示方式枚举
+    #if os(iOS)
+    /// iOS 顶部栏：大标题与操作按钮同一行，替代系统导航栏
+    private var phoneHeader: some View {
+        HStack(spacing: 14) {
+            Text("书库")
+                .font(.largeTitle.bold())
+            Spacer(minLength: 8)
+            Button {
+                toggleViewMode()
+            } label: {
+                Label(
+                    viewMode.wrappedValue == .shelf ? "列表" : "书架",
+                    systemImage: viewMode.wrappedValue == .shelf ? "list.bullet" : "square.grid.2x2"
+                )
+            }
+            Button {
+                isCreating = true
+            } label: {
+                Label("新建", systemImage: "plus")
+            }
+            Button {
+                showsInbox = true
+            } label: {
+                Label("灵感", systemImage: "tray")
+            }
+        }
+        .labelStyle(.iconOnly)
+        .font(.title2)
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+    }
+    #endif
+
+    /// 在列表与书架之间切换
+    private func toggleViewMode() {
+        viewMode.wrappedValue = viewMode.wrappedValue == .list ? .shelf : .list
+    }
+
     private var viewMode: Binding<LibraryViewMode> {
         Binding(
             get: { LibraryViewMode(rawValue: viewModeRaw) ?? .list },
             set: { viewModeRaw = $0.rawValue }
         )
-    }
-
-    /// 工具栏右侧的存储位置标识
-    @ViewBuilder
-    private var storageStatusLabel: some View {
-        if let location {
-            Label(
-                location.kind == .iCloud ? "iCloud" : "本地",
-                systemImage: location.kind == .iCloud ? "icloud" : "internaldrive"
-            )
-            .font(.caption)
-            .foregroundStyle(location.kind == .iCloud ? Color.accentColor : Color.secondary)
-            .help(location.kind == .iCloud
-                  ? "书稿存放在 iCloud，可在其他设备继续写"
-                  : (location.fallbackReason ?? "书稿存放在本机"))
-        }
     }
 
     /// 顶部提示条：图标 + 文案，可选关闭按钮与悬浮说明
