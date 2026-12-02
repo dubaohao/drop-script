@@ -44,12 +44,15 @@ Packages/DropScriptCore/             # 纯逻辑，无 UI 依赖，可单测
   Sources/DropScriptCore/
     Models/                          # Book / Chapter / InboxItem
     Storage/                         # DocumentStore 协议 + 文件实现
-    Markdown/                        # FrontMatter / 大纲 / 字数
+    Markdown/                        # FrontMatter / 大纲 / 字数 / 块级解析 / HTML
+    Export/                          # ZIP 写入与 EPUB 生成
 App/
   DropScriptApp.swift                # Scene 定义
   AppDependencies.swift              # 依赖容器（存储实现的唯一入口）
   Library/                           # 书库
-  Editor/                            # 书内编辑页（章节列表 + 编辑区）
+  Editor/                            # 书内编辑页（章节列表 + 编辑区 + 预览）
+  Inbox/                             # 灵感收件箱
+  Export/                            # 系统保存面板使用的 FileDocument
 docs/design.md                       # 完整技术方案
 .agent/                              # 本项目所有 AI 相关内容的唯一真相源
   conventions.md                     # 本文件：项目约定
@@ -60,7 +63,7 @@ CHANGELOG.md                         # 面向用户的版本变更记录
 .trae/rules/project.md               # Trae 专属入口（只做指针）
 ```
 
-尚未实现：`App/Inbox/`（灵感收件箱，v0.4）、导出、AI。
+尚未实现：AI 读写（v0.5）。
 
 ## 常用命令
 
@@ -109,6 +112,22 @@ Documents/
   Inbox/20261202-1930-a1b2.md
 ```
 
+收件箱条目格式（一条一个文件，文件名即 ID）：
+
+```markdown
+---
+id: 20261202-1930-a1b2
+createdAt: 2026-12-02T19:30:00Z
+tags: 灵感, 对话
+source: manual
+---
+雨夜那场戏，可以让他在屋檐下数雨滴。
+```
+
+- 文件名固定为 `yyyyMMdd-HHmm-<4位十六进制>.md`，由 `FileDocumentStore` 生成，避免同一分钟重名。
+- 状态用位置表达：留在 `Inbox/` = 未处理；转为章节后从收件箱删除。
+- 标签在 front-matter 中用逗号分隔，解析时同时兼容中英文逗号。
+
 派生数据根（永远本地、不同步）：
 
 ```
@@ -124,7 +143,7 @@ Documents/
 
 - 启动时由 `StorageBootstrapper` 解析根目录：iCloud 可用就用容器，未登录 / 未授权 / 容器不可用 / 迁移失败都降级本地，绝不打不开。
 - 首次启用 iCloud 时由 `StorageMigrator` 把本地书稿复制过去：只复制云端不存在的书与收件箱文件，迁移前先整体备份，幂等可重复执行。
-- 冲突版本不合并正文，另存为 `chapters/<chapterID>.conflict-<时间戳>.md`（`book.json` 同理），并按文件名排除，不进入章节列表。
+- 冲突版本不合并正文，另存为 `chapters/<chapterID>.conflict-<时间戳>.md`（`book.json` 与收件箱同理），并按文件名排除，不进入章节列表。
 
 ## 已知坑（改代码前必看）
 
@@ -134,8 +153,10 @@ Documents/
 4. **iCloud**：`.sqlite` 等高频写入文件不能放进同步目录；多设备写同一文件会产生冲突副本。
 5. **未登录 iCloud**：必须能降级到本地根，不允许打不开 App；迁移失败也要降级，不能让用户看到空书库。
 6. **iCloud 占位文件与冲突**：书稿读写统一走 `CoordinatedIO`（`NSFileCoordinator`），否则第二台设备上未下载的章节会读失败；冲突版本由 `ConflictResolver` 归档为 `.conflict-<时间>` 文件，不得自动合并。
+7. **预览与导出共用解析**：预览与 EPUB 都基于 `MarkdownBlocks`，不要为其中一端单独引入第三方渲染库，否则两边排版会不一致。
+8. **EPUB 的 mimetype**：`mimetype` 必须是 ZIP 的第一个条目且不压缩，`ZipArchiveWriter` 统一 store-only 就是为此；改动导出顺序会生成打不开的文件。
 
 ## 当前阶段
 
-v0.3：iCloud 同步（根目录可切换）、首次迁移与备份、冲突归档、未登录 / 迁移失败降级。
-导出与 AI 未开始，不要提前实现。
+v0.4：灵感收件箱（新建 / 删除 / 转为章节）、编辑器预览、EPUB 导出。
+AI 读写未开始（v0.5），不要提前实现。

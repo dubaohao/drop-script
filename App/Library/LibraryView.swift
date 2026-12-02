@@ -15,6 +15,10 @@ struct LibraryView: View {
     @State private var newBookTitle = ""
     @State private var bookPendingDeletion: BookMeta?
     @State private var showsMigrationNotice = true
+    @State private var showsInbox = false
+    @State private var exportDocument: EPUBDocument?
+    @State private var exportFilename = ""
+    @State private var isExporting = false
     @Environment(\.scenePhase) private var scenePhase
 
     /// 用存储实现与存储状态构造书库
@@ -49,6 +53,13 @@ struct LibraryView: View {
                         isCreating = true
                     } label: {
                         Label("新建", systemImage: "plus")
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showsInbox = true
+                    } label: {
+                        Label("灵感", systemImage: "tray")
                     }
                 }
                 ToolbarItem(placement: .automatic) {
@@ -90,7 +101,52 @@ struct LibraryView: View {
             } message: {
                 Text("书稿目录会被整体删除，无法恢复。")
             }
+            .sheet(isPresented: $showsInbox) {
+                InboxView(store: model.store)
+            }
+            .fileExporter(
+                isPresented: $isExporting,
+                document: exportDocument,
+                contentType: EPUBDocument.contentType,
+                defaultFilename: exportFilename
+            ) { result in
+                // 只关心失败，成功时系统已经写盘，不需要再处理路径
+                if case let .failure(error) = result {
+                    model.errorMessage = error.localizedDescription
+                }
+            }
+            .alert(
+                "操作失败",
+                isPresented: Binding(
+                    get: { model.errorMessage != nil },
+                    set: { if !$0 { model.errorMessage = nil } }
+                )
+            ) {
+                Button("好", role: .cancel) { model.errorMessage = nil }
+            } message: {
+                Text(model.errorMessage ?? "")
+            }
         }
+    }
+
+    /// 在后台读取章节并生成 EPUB，然后弹出系统保存面板
+    private func exportEPUB(_ book: BookMeta) {
+        Task {
+            guard let data = await model.makeEPUB(for: book.id) else { return }
+            exportFilename = Self.exportFileName(for: book.title)
+            exportDocument = EPUBDocument(data: data)
+            isExporting = true
+        }
+    }
+
+    /// 去掉文件名里系统不接受的字符
+    private static func exportFileName(for title: String) -> String {
+        let forbidden = CharacterSet(charactersIn: "/\\:?%*|\"<>")
+        let cleaned = title
+            .components(separatedBy: forbidden)
+            .joined(separator: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "未命名" : cleaned
     }
 
     /// 有书时显示列表，没有书时显示空状态
@@ -112,6 +168,9 @@ struct LibraryView: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        Button("导出 EPUB") {
+                            exportEPUB(book)
+                        }
                         Button("删除", role: .destructive) {
                             bookPendingDeletion = book
                         }

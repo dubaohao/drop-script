@@ -42,6 +42,11 @@ public struct Paths: Sendable, Equatable {
         root.appending(path: "Inbox", directoryHint: .isDirectory)
     }
 
+    /// 某个收件箱条目的 Markdown 文件
+    public func inboxFile(_ id: InboxItemID) -> URL {
+        inboxDirectory.appending(path: "\(id.rawValue).md")
+    }
+
     /// 某本书的根目录
     public func bookDirectory(_ id: BookID) -> URL {
         booksDirectory.appending(path: id.rawValue, directoryHint: .isDirectory)

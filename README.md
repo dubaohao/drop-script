@@ -14,7 +14,7 @@
 
 ## 状态
 
-v0.3 开发中，当前范围：
+v0.4 开发中，当前范围：
 
 - [x] 书库：新建／删除书
 - [x] 章节：新建／删除／排序
@@ -25,7 +25,10 @@ v0.3 开发中，当前范围：
 - [x] 查找：⌘F 查找与逐项跳转
 - [x] 历史版本：自动快照、保留 20 版、可恢复
 - [x] iCloud 同步：根目录可切换、首次迁移备份、冲突保留双方、未登录降级
-- [ ] 导出 EPUB（v0.4）
+- [x] 灵感收件箱：新建／删除／转为章节
+- [x] 预览：编辑区内切换 Markdown 渲染
+- [x] 导出 EPUB：书库右键导出 EPUB 3
+- [ ] AI 读写（v0.5）
 
 ## 快速开始
 
@@ -62,7 +65,7 @@ Documents/
     book.json                   # 书名、章节顺序
     chapters/<chapterUUID>.md   # 一章一个文件
     assets/                     # 插图
-  Inbox/                        # 碎片灵感，一条一个文件
+  Inbox/                        # 碎片灵感，一条一个文件，可转为章节
 ```
 
 派生数据（永远本地、不同步、可重建）：`~/Library/Application Support/com.dubaohao.dropscript/`，其中 `Snapshots/` 保存章节历史版本，`MigrationBackups/` 保存首次启用 iCloud 前的整目录备份。
@@ -74,7 +77,9 @@ Documents/
 | UI | SwiftUI 多平台（非 Catalyst） |
 | 最低版本 | macOS 14 / iOS 17 |
 | 工程 | XcodeGen |
-| Markdown 解析 | 轻量自研扫描器（v0.2），apple/swift-markdown 后续接入 |
+| Markdown 解析 | 轻量自研扫描器（v0.2 语法高亮 / v0.4 块级解析），apple/swift-markdown 后续接入 |
 | 编辑器 | STTextView（v0.2 起，隔离在 `ChapterEditorView.swift`） |
+| 预览 | `MarkdownBlocks` + SwiftUI `AttributedString` |
+| 导出 | 自研 store-only ZIP + EPUB 3 |
 
 详细取舍见 [docs/design.md](docs/design.md)。

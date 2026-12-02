@@ -23,6 +23,7 @@ struct ChapterEditorView: View {
     @State private var scrollTarget: NSRange?
     @State private var showSnapshots = false
     @State private var showOutline = false
+    @State private var showsPreview = false
     @State private var outlineItems: [OutlineItem] = []
     @FocusState private var isFindFieldFocused: Bool
 
@@ -38,18 +39,22 @@ struct ChapterEditorView: View {
                 )
             } else {
                 VStack(spacing: 0) {
-                    if isFinding {
+                    if isFinding, !showsPreview {
                         findBar
                         Divider()
                     }
 
-                    MarkdownTextView(
-                        text: $model.text,
-                        documentID: model.selectedChapterID?.rawValue ?? "",
-                        findRanges: matches,
-                        activeFindRange: activeMatch,
-                        scrollTarget: scrollTarget
-                    )
+                    if showsPreview {
+                        PreviewPane(markdown: model.text)
+                    } else {
+                        MarkdownTextView(
+                            text: $model.text,
+                            documentID: model.selectedChapterID?.rawValue ?? "",
+                            findRanges: matches,
+                            activeFindRange: activeMatch,
+                            scrollTarget: scrollTarget
+                        )
+                    }
 
                     Divider()
                     statusBar
@@ -74,6 +79,14 @@ struct ChapterEditorView: View {
                     Label("查找", systemImage: "magnifyingglass")
                 }
                 .keyboardShortcut("f", modifiers: .command)
+            }
+
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    togglePreview()
+                } label: {
+                    Label(showsPreview ? "编辑" : "预览", systemImage: showsPreview ? "pencil" : "eye")
+                }
             }
 
             ToolbarItem(placement: .primaryAction) {
@@ -201,6 +214,15 @@ struct ChapterEditorView: View {
     /// 重新计算当前查找词的全部分布
     private func refreshMatches() {
         matches = Self.findRanges(of: query, in: model.text)
+    }
+
+    /// 切换编辑与预览；进入预览时收起查找栏
+    private func togglePreview() {
+        showsPreview.toggle()
+        if showsPreview {
+            isFinding = false
+            isFindFieldFocused = false
+        }
     }
 
     /// 打开或收起查找栏

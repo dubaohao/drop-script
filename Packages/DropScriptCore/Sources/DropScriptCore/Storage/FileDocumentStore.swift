@@ -12,6 +12,8 @@ public actor FileDocumentStore: DocumentStore {
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
     private let isoFormatter: ISO8601DateFormatter
+    /// 收件箱文件名使用的时间戳格式：yyyyMMdd-HHmm
+    private let inboxFormatter: DateFormatter
 
     /// 用路径布局构造存储实现
     /// - Parameters:
@@ -45,6 +47,12 @@ public actor FileDocumentStore: DocumentStore {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
         self.isoFormatter = formatter
+
+        let inboxFormatter = DateFormatter()
+        inboxFormatter.locale = Locale(identifier: "en_US_POSIX")
+        inboxFormatter.dateFormat = "yyyyMMdd-HHmm"
+        inboxFormatter.timeZone = .current
+        self.inboxFormatter = inboxFormatter
     }
 
     // MARK: - 书
@@ -193,6 +201,79 @@ public actor FileDocumentStore: DocumentStore {
         try await snapshotStore.content(of: id, chapter: chapter, bookID: book)
     }
 
+    // MARK: - 收件箱
+
+    /// 列出收件箱条目，按创建时间从新到旧；冲突副本不进入列表
+    public func listInbox() async throws -> [InboxItem] {
+        try ensureBaseDirectories()
+        let urls = try fileManager.contentsOfDirectory(at: paths.inboxDirectory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "md" && !ConflictNaming.isConflictFile($0) }
+
+        var items: [InboxItem] = []
+        for url in urls {
+            if let item = try? readInboxItem(at: url) {
+                items.append(item)
+            }
+        }
+        return items.sorted {
+            if $0.createdAt == $1.createdAt { return $0.id.rawValue > $1.id.rawValue }
+            return $0.createdAt > $1.createdAt
+        }
+    }
+
+    /// 新建一条灵感，文件名由当前时间加随机后缀生成，避免同一分钟内重名
+    public func createInboxItem(body: String, tags: [String], source: String) async throws -> InboxItem {
+        try ensureBaseDirectories()
+        let now = Date()
+        let item = InboxItem(
+            id: makeInboxID(at: now),
+            createdAt: now,
+            tags: tags,
+            source: source,
+            body: body
+        )
+        try writeInboxItem(item)
+        broadcaster.send(.inboxChanged)
+        return item
+    }
+
+    /// 删除一条灵感及其文件
+    public func deleteInboxItem(_ id: InboxItemID) async throws {
+        let url = paths.inboxFile(id)
+        if fileManager.fileExists(atPath: url.path(percentEncoded: false)) {
+            try fileManager.removeItem(at: url)
+        }
+        broadcaster.send(.inboxChanged)
+    }
+
+    /// 把灵感转成指定书的章节并追加到书末，写入成功后从收件箱删除
+    @discardableResult
+    public func promoteInboxItem(_ id: InboxItemID, to book: BookID, title: String) async throws -> Chapter {
+        let item = try readInboxItem(at: paths.inboxFile(id))
+        var bookMeta = try readBook(at: paths.bookDirectory(book))
+
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let now = Date()
+        let chapter = Chapter(
+            title: trimmed.isEmpty ? item.displayTitle : trimmed,
+            updatedAt: now,
+            body: item.body
+        )
+
+        try fileManager.createDirectory(at: paths.chaptersDirectory(in: book), withIntermediateDirectories: true)
+        try writeChapter(chapter, in: book)
+
+        bookMeta.chapterOrder.append(chapter.id)
+        bookMeta.updatedAt = now
+        try writeBook(bookMeta)
+
+        try? fileManager.removeItem(at: paths.inboxFile(id))
+
+        broadcaster.send(.chaptersChanged(book))
+        broadcaster.send(.inboxChanged)
+        return chapter
+    }
+
     // MARK: - 私有：书
 
     /// 确保书库与收件箱目录存在
@@ -221,6 +302,64 @@ public actor FileDocumentStore: DocumentStore {
         var book = try readBook(at: paths.bookDirectory(id))
         book.updatedAt = Date()
         try writeBook(book)
+    }
+
+    // MARK: - 私有：收件箱
+
+    /// 读取一条灵感并解析 front-matter；读取前先归档 iCloud 冲突版本
+    private func readInboxItem(at url: URL) throws -> InboxItem {
+        archiveConflicts(at: url)
+        let text = try CoordinatedIO.readString(at: url)
+        let (frontMatter, body) = FrontMatter.parse(text)
+
+        let id = InboxItemID(url.deletingPathExtension().lastPathComponent)
+        let createdAt = isoFormatter.date(from: frontMatter["createdAt"] ?? "")
+            ?? fileCreationDate(of: url)
+            ?? Date(timeIntervalSince1970: 0)
+
+        return InboxItem(
+            id: id,
+            createdAt: createdAt,
+            tags: parseTags(frontMatter["tags"] ?? ""),
+            source: frontMatter["source"] ?? "manual",
+            body: body
+        )
+    }
+
+    /// 把灵感写成 front-matter 加正文的 Markdown 文件
+    private func writeInboxItem(_ item: InboxItem) throws {
+        let frontMatter = FrontMatter([
+            "id": item.id.rawValue,
+            "createdAt": isoFormatter.string(from: item.createdAt),
+            "tags": item.tags.joined(separator: ", "),
+            "source": item.source
+        ])
+        try CoordinatedIO.write(frontMatter.render() + item.body, to: paths.inboxFile(item.id))
+    }
+
+    /// 生成 `yyyyMMdd-HHmm-<4位十六进制>` 形式的收件箱标识，必要时重试避免重名
+    private func makeInboxID(at date: Date) -> InboxItemID {
+        let base = inboxFormatter.string(from: date)
+        for _ in 0..<32 {
+            let suffix = String(format: "%04x", Int.random(in: 0..<0x10000))
+            let candidate = InboxItemID("\(base)-\(suffix)")
+            if !fileManager.fileExists(atPath: paths.inboxFile(candidate).path(percentEncoded: false)) {
+                return candidate
+            }
+        }
+        return InboxItemID("\(base)-\(UUID().uuidString.prefix(4))")
+    }
+
+    /// 解析逗号分隔的标签，同时兼容中文逗号
+    private func parseTags(_ raw: String) -> [String] {
+        raw.components(separatedBy: CharacterSet(charactersIn: ",，"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// 读取文件的创建时间，拿不到时返回 nil
+    private func fileCreationDate(of url: URL) -> Date? {
+        try? url.resourceValues(forKeys: [.creationDateKey]).creationDate
     }
 
     // MARK: - 私有：章节

@@ -8,6 +8,8 @@ public enum StoreEvent: Sendable, Equatable {
     case chaptersChanged(BookID)
     /// 某个章节的内容被写入
     case chapterChanged(BookID, ChapterID)
+    /// 收件箱条目发生变化（新增、删除或转为章节）
+    case inboxChanged
 }
 
 /// 文档存储抽象。
@@ -49,6 +51,19 @@ public protocol DocumentStore: Sendable {
 
     /// 读取指定快照的正文
     func snapshotContent(_ id: SnapshotID, for chapter: ChapterID, in book: BookID) async throws -> String
+
+    /// 列出收件箱条目，按创建时间从新到旧
+    func listInbox() async throws -> [InboxItem]
+
+    /// 新建一条灵感，自动生成时间戳文件名
+    func createInboxItem(body: String, tags: [String], source: String) async throws -> InboxItem
+
+    /// 删除一条灵感
+    func deleteInboxItem(_ id: InboxItemID) async throws
+
+    /// 把灵感转为指定书的章节并追加到书末，成功后从收件箱删除
+    @discardableResult
+    func promoteInboxItem(_ id: InboxItemID, to book: BookID, title: String) async throws -> Chapter
 
     /// 创建一条新的事件流，支持多个订阅者同时监听
     func makeChangeStream() -> AsyncStream<StoreEvent>

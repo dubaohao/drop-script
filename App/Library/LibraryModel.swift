@@ -52,4 +52,22 @@ final class LibraryModel {
             errorMessage = error.localizedDescription
         }
     }
+
+    /// 读取一本书的全部章节并生成 EPUB 数据，失败时记录错误并返回 nil
+    @MainActor
+    func makeEPUB(for bookID: BookID) async -> Data? {
+        do {
+            let book = try await store.loadBook(bookID)
+            let metas = try await store.chapters(in: bookID)
+
+            var chapters: [Chapter] = []
+            for meta in metas {
+                chapters.append(try await store.loadChapter(meta.id, in: bookID))
+            }
+            return EPUBExporter.build(book: book, chapters: chapters)
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
 }
