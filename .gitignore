@@ -1,0 +1,31 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.xctestrun
+TestResults/
+
+# XcodeGen 生成物：工程文件由 project.yml 生成，不入库
+DropScript.xcodeproj/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/*/.build/
+
+# 本地配置
+*.local.xcconfig
+Secrets/
+
+# 本地临时日志（运行日志请写到 ~/Library/Logs/DropScript/）
+logs/

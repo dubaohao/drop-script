@@ -1,0 +1,46 @@
+name: DropScript
+
+options:
+  bundleIdPrefix: com.dubaohao
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  DropScriptCore:
+    path: Packages/DropScriptCore
+
+targets:
+  DropScript:
+    type: application
+    supportedDestinations: [macOS, iOS]
+    sources:
+      - path: App
+    dependencies:
+      - package: DropScriptCore
+        product: DropScriptCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dubaohao.dropscript
+        PRODUCT_NAME: DropScript
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Drop Script
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        ENABLE_PREVIEWS: YES
+        # 本地开发不签名，clone 下来即可编译。
+        # 要上真机 / TestFlight 时，把下面三项删掉并填上 DEVELOPMENT_TEAM。
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: "-"

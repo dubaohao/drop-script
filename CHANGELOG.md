@@ -1,0 +1,36 @@
+# Changelog
+
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+
+变更的**理由与取舍**写在 `.agent/changes/`，本文件只记录**用户能感知到的变化**。
+
+## [未发布]
+
+### 变更
+
+- 从书库打开一本书时在同一窗口内导航，不再每次新开窗口
+
+### 修复
+
+- 未开启 App 沙盒时书稿会散落到用户的「文稿」根目录，改为写入 `~/Documents/DropScript/`
+
+## [0.1.0] - 2026-12-02
+
+首个可运行版本。
+
+### 新增
+
+- 书库：新建、打开、删除书
+- 章节：新建、删除；顺序由 `book.json` 的 `chapterOrder` 决定
+- 编辑：Markdown 纯文本编辑、500ms 防抖自动保存、切后台立即落盘、`⌘S` 手动保存
+- 存储：每章一个 `.md`（带 front-matter），每书一个 `book.json`，写入使用原子替换
+- 核心包 `DropScriptCore`：模型、`DocumentStore` 协议、文件实现、front-matter 解析、中英文字数统计（9 个单元测试）
+- 工程：XcodeGen 双平台（macOS 14 / iOS 17），Makefile 快捷命令
+- 文档：README、`.agent/conventions.md`、`docs/design.md`
+
+### 已知限制
+
+- 章节标题不可编辑、不可拖拽排序
+- 没有语法高亮、大纲和预览
+- 本地构建关闭了代码签名，真机运行需在 `project.yml` 填 `DEVELOPMENT_TEAM`
+- 尚未接入 iCloud 同步、导出与 AI
