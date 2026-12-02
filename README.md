@@ -14,7 +14,7 @@
 
 ## 状态
 
-v0.4 开发中，当前范围：
+v0.5 开发中，当前范围：
 
 - [x] 书库：新建／删除书
 - [x] 章节：新建／删除／排序
@@ -28,7 +28,7 @@ v0.4 开发中，当前范围：
 - [x] 灵感收件箱：新建／删除／转为章节
 - [x] 预览：编辑区内切换 Markdown 渲染
 - [x] 导出 EPUB：书库右键导出 EPUB 3
-- [ ] AI 读写（v0.5）
+- [x] AI 助手：基于当前章节与 DeepSeek 对话，回复可存入灵感收件箱
 
 ## 快速开始
 
@@ -41,6 +41,8 @@ make test               # 运行 Core 包单元测试
 ```
 
 生成工程后用 Xcode 打开 `DropScript.xcodeproj` 即可。
+
+AI 助手需要在 App 内填写 DeepSeek API Key（编辑页打开 AI 面板 → 设置），Key 只保存在系统钥匙串。
 
 ## 目录结构
 
@@ -81,5 +83,6 @@ Documents/
 | 编辑器 | STTextView（v0.2 起，隔离在 `ChapterEditorView.swift`） |
 | 预览 | `MarkdownBlocks` + SwiftUI `AttributedString` |
 | 导出 | 自研 store-only ZIP + EPUB 3 |
+| AI | DeepSeek（OpenAI 兼容流式接口），Key 存钥匙串 |
 
 详细取舍见 [docs/design.md](docs/design.md)。

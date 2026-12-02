@@ -46,6 +46,7 @@ Packages/DropScriptCore/             # 纯逻辑，无 UI 依赖，可单测
     Storage/                         # DocumentStore 协议 + 文件实现
     Markdown/                        # FrontMatter / 大纲 / 字数 / 块级解析 / HTML
     Export/                          # ZIP 写入与 EPUB 生成
+    AI/                              # 消息、DeepSeek 流式客户端、提示词构建
 App/
   DropScriptApp.swift                # Scene 定义
   AppDependencies.swift              # 依赖容器（存储实现的唯一入口）
@@ -53,6 +54,7 @@ App/
   Editor/                            # 书内编辑页（章节列表 + 编辑区 + 预览）
   Inbox/                             # 灵感收件箱
   Export/                            # 系统保存面板使用的 FileDocument
+  AI/                                # AI 面板、Keychain 与设置页
 docs/design.md                       # 完整技术方案
 .agent/                              # 本项目所有 AI 相关内容的唯一真相源
   conventions.md                     # 本文件：项目约定
@@ -63,7 +65,7 @@ CHANGELOG.md                         # 面向用户的版本变更记录
 .trae/rules/project.md               # Trae 专属入口（只做指针）
 ```
 
-尚未实现：AI 读写（v0.5）。
+尚未实现：AI 会话持久化（当前对话只存在内存）。
 
 ## 常用命令
 
@@ -128,6 +130,15 @@ source: manual
 - 状态用位置表达：留在 `Inbox/` = 未处理；转为章节后从收件箱删除。
 - 标签在 front-matter 中用逗号分隔，解析时同时兼容中英文逗号。
 
+AI（v0.5）：
+
+- 服务商是 DeepSeek，走 OpenAI 兼容的 `/chat/completions` 流式协议。
+- API Key 只存系统钥匙串（service `com.dubaohao.dropscript.ai`，account `deepseek`），
+  不写 UserDefaults、书稿目录或 iCloud。
+- 默认只发送当前章节正文（末尾 12000 字），不发送整本书。
+- AI 生成内容默认进 Inbox（`source: ai`、`tags: AI`），不直接改写书稿。
+- 对话内容目前只存在内存，不落盘。
+
 派生数据根（永远本地、不同步）：
 
 ```
@@ -155,8 +166,10 @@ source: manual
 6. **iCloud 占位文件与冲突**：书稿读写统一走 `CoordinatedIO`（`NSFileCoordinator`），否则第二台设备上未下载的章节会读失败；冲突版本由 `ConflictResolver` 归档为 `.conflict-<时间>` 文件，不得自动合并。
 7. **预览与导出共用解析**：预览与 EPUB 都基于 `MarkdownBlocks`，不要为其中一端单独引入第三方渲染库，否则两边排版会不一致。
 8. **EPUB 的 mimetype**：`mimetype` 必须是 ZIP 的第一个条目且不压缩，`ZipArchiveWriter` 统一 store-only 就是为此；改动导出顺序会生成打不开的文件。
+9. **API Key**：只能进钥匙串；不要为了调试把它写进 UserDefaults、代码、日志或书稿目录。
+10. **AI 上下文**：默认只发当前章节，不要把整本书或用户没有主动选择的内容发给模型；AI 产出默认进 Inbox，不直接覆盖正文。
 
 ## 当前阶段
 
-v0.4：灵感收件箱（新建 / 删除 / 转为章节）、编辑器预览、EPUB 导出。
-AI 读写未开始（v0.5），不要提前实现。
+v0.5：DeepSeek AI 助手（当前章节上下文、流式对话、回复存入 Inbox、Key 存钥匙串）。
+后续可做 AI 会话持久化与全书检索，不要提前实现。

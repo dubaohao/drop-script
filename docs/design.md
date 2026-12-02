@@ -21,6 +21,7 @@
 | 编辑器内核 | STTextView（TextKit 2，v0.2 起） |
 | Markdown 解析 | 轻量自研扫描器（v0.2），apple/swift-markdown 后续接入 |
 | 预览渲染 | 自研块级解析 `MarkdownBlocks` + SwiftUI `AttributedString`（v0.4） |
+| AI | DeepSeek，OpenAI 兼容流式接口（v0.5） |
 
 ## 3. 分层架构
 
@@ -53,7 +54,7 @@ FileDocumentStore（actor，本地实现） → 未来 CloudFileStore（iCloud�
 
 ~/Library/Application Support/com.dubaohao.dropscript/   ← 派生数据，永远本地
 ├── Library.sqlite        # 索引、全文搜索
-├── ai-sessions.sqlite    # AI 会话
+├── ai-sessions.sqlite    # AI 会话（v0.5 暂存在内存，预留）
 └── Caches/               # 向量、摘要、缩略图
 ```
 
@@ -197,7 +198,7 @@ iOS 与 macOS 行为一致，不需要写平台分支。
 | v0.2 | 语法高亮、大纲、字数、查找、快照 |
 | v0.3 | iCloud 同步、冲突处理、未登录降级 |
 | v0.4 | Inbox 流转、预览、EPUB 导出（已实现） |
-| v0.5 | AI 读写（读同一份 md，写默认进 Inbox） |
+| v0.5 | AI 读写（读同一份 md，写默认进 Inbox）（已实现） |
 
 ## 9. 已知风险
 
@@ -209,7 +210,16 @@ iOS 与 macOS 行为一致，不需要写平台分支。
 | 写入中断丢稿 | 临时文件 + 原子替换 |
 | 大章节卡顿 | 一章一文件 + TextKit 2 viewport 布局 |
 
-## 10. 仍未定
+## 10. AI 读写（v0.5）
+
+- 服务商：DeepSeek，走 OpenAI 兼容的 `/chat/completions`；默认 `deepseek-chat`，可选 `deepseek-reasoner`。
+- 客户端：`DropScriptCore/AI/OpenAICompatibleClient`，用 SSE 逐行解析 `data:`，按增量回传给 UI。
+- 上下文：书名、当前章节标题与当前章节正文（末尾 12000 字）；不发送整本书。
+- 写入：AI 产出不直接改正文，用户点「存为灵感」写入 `Inbox/`，标记 `source: ai`。
+- 安全：API Key 存系统钥匙串，不落书稿目录、不同步 iCloud；会话内容暂不落盘。
+- 为什么不做内联改写：写书场景里 AI 建议需要作者判断，先进 Inbox 让「采纳」成为一个显式动作。
+
+## 11. 仍未定
 
 - `drop-script` 是否为最终产品名
 - 分发方式（App Store / 直接分发）

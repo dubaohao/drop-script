@@ -21,6 +21,11 @@ final class EditorModel {
         WordCount.count(text)
     }
 
+    /// 当前选中章节的标题，供 AI 上下文使用
+    var currentChapterTitle: String {
+        chapters.first { $0.id == selectedChapterID }?.title ?? "未命名章节"
+    }
+
     /// 全书实时字数，当前章节用编辑中的文本计算
     var totalWordCount: Int {
         chapters.reduce(0) { result, chapter in
