@@ -5,6 +5,8 @@ import DropScriptCore
 @Observable
 final class LibraryModel {
     private(set) var books: [BookMeta] = []
+    /// 已加载的封面图片，按书的 ID 缓存；缺失的由界面用自动生成封面兜底
+    private(set) var covers: [BookID: Data] = [:]
     private(set) var isLoading = false
     var errorMessage: String?
 
@@ -23,6 +25,41 @@ final class LibraryModel {
 
         do {
             books = try await store.listBooks()
+            await loadCovers()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// 为列表中的每本书加载封面；单本失败不影响其他书
+    @MainActor
+    private func loadCovers() async {
+        var loaded: [BookID: Data] = [:]
+        for book in books {
+            if let data = try? await store.coverData(for: book.id) {
+                loaded[book.id] = data
+            }
+        }
+        covers = loaded
+    }
+
+    /// 写入一本书的封面图片，成功后刷新书库
+    @MainActor
+    func setCover(_ data: Data, for bookID: BookID) async {
+        do {
+            try await store.setCover(data, for: bookID)
+            await reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// 从用户选中的图片文件读取并写入封面
+    @MainActor
+    func setCover(from url: URL, for bookID: BookID) async {
+        do {
+            let data = try Data(contentsOf: url)
+            await setCover(data, for: bookID)
         } catch {
             errorMessage = error.localizedDescription
         }

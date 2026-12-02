@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import DropScriptCore
 
 /// 书库窗口：列出所有书，支持新建、打开与删除
@@ -11,9 +12,25 @@ struct LibraryView: View {
 
     /// 书库到编辑页的导航栈，保证在同一个窗口内打开这本书
     @State private var path: [BookID] = []
+    /// 列表 / 书架两种展示方式，选择结果持久化
+    @AppStorage("library.viewMode") private var viewModeRaw = LibraryViewMode.list.rawValue
     @State private var isCreating = false
     @State private var newBookTitle = ""
     @State private var bookPendingDeletion: BookMeta?
+    /// 正在等待用户选择封面图片的书
+    @State private var coverTarget: BookMeta?
+    /// 书架与列表里每本书在屏幕上的位置，用作打开动画的起点
+    @State private var bookFrames: [BookID: CGRect] = [:]
+    /// 正在播放「打开书」过渡的书
+    @State private var openingBook: BookMeta?
+    /// 过渡动画的起点位置；推入编辑页后书库不再上报位置，所以单独存一份
+    @State private var openingStartFrame: CGRect?
+    /// 过渡层是否已放大到全屏
+    @State private var openingExpanded = false
+    /// 翻页进度：0 合上，1 完全翻过去
+    @State private var openingProgress: Double = 0
+    /// 翻页结束后封面是否已淡出
+    @State private var openingFading = false
     @State private var showsMigrationNotice = true
     @State private var showsInbox = false
     @State private var exportDocument: EPUBDocument?
@@ -29,7 +46,8 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        ZStack {
+            NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 if showsMigrationNotice, let migration, migration.didMigrate {
                     noticeBanner(
@@ -61,6 +79,15 @@ struct LibraryView: View {
                     } label: {
                         Label("灵感", systemImage: "tray")
                     }
+                }
+                ToolbarItem(placement: .automatic) {
+                    Picker("展示方式", selection: viewMode) {
+                        Label("列表", systemImage: "list.bullet").tag(LibraryViewMode.list)
+                        Label("书架", systemImage: "square.grid.2x2").tag(LibraryViewMode.shelf)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .help("切换列表 / 书架")
                 }
                 ToolbarItem(placement: .automatic) {
                     storageStatusLabel
@@ -104,6 +131,19 @@ struct LibraryView: View {
             .sheet(isPresented: $showsInbox) {
                 InboxView(store: model.store)
             }
+            .fileImporter(
+                isPresented: Binding(
+                    get: { coverTarget != nil },
+                    set: { if !$0 { coverTarget = nil } }
+                ),
+                allowedContentTypes: [.image]
+            ) { result in
+                guard let book = coverTarget else { return }
+                coverTarget = nil
+                if case let .success(url) = result {
+                    Task { await model.setCover(from: url, for: book.id) }
+                }
+            }
             .fileExporter(
                 isPresented: $isExporting,
                 document: exportDocument,
@@ -126,6 +166,66 @@ struct LibraryView: View {
             } message: {
                 Text(model.errorMessage ?? "")
             }
+            .onPreferenceChange(BookFramePreferenceKey.self) { frames in
+                bookFrames = frames
+            }
+            }
+
+            // 过渡层与导航栈平级，推入编辑页时不会被重建或盖住
+            if let book = openingBook, let frame = openingStartFrame {
+                BookOpenOverlay(
+                    book: book,
+                    cover: model.covers[book.id],
+                    startFrame: frame,
+                    expanded: openingExpanded,
+                    progress: openingProgress,
+                    fading: openingFading
+                )
+                .zIndex(1)
+            }
+        }
+    }
+
+    /// 打开一本书：封面放大到全屏，编辑页先铺在下面，再翻开封面露出内容
+    @MainActor
+    private func openBook(_ book: BookMeta) {
+        guard openingBook == nil else { return }
+
+        // 拿不到格子位置时用零值占位，过渡层会退化为屏幕中央的小书，保证动画可见
+        openingStartFrame = bookFrames[book.id] ?? .zero
+        openingBook = book
+        openingExpanded = false
+        openingProgress = 0
+        openingFading = false
+
+        Task {
+            // 第一步：封面从书架位置放大到全屏
+            withAnimation(.easeInOut(duration: 0.3)) {
+                openingExpanded = true
+            }
+            try? await Task.sleep(for: .milliseconds(320))
+
+            // 第二步：先把编辑页推入全屏封面底下，等它渲染出首帧
+            path.append(book.id)
+            try? await Task.sleep(for: .milliseconds(120))
+
+            // 第三步：右下角折起，折线一路推到左上、把封面完整折走
+            withAnimation(.easeInOut(duration: 0.9)) {
+                openingProgress = 1
+            }
+            try? await Task.sleep(for: .milliseconds(910))
+
+            // 第四步：翻过去的页面淡出，露出下面的编辑页
+            withAnimation(.easeOut(duration: 0.12)) {
+                openingFading = true
+            }
+            try? await Task.sleep(for: .milliseconds(130))
+
+            openingBook = nil
+            openingStartFrame = nil
+            openingExpanded = false
+            openingProgress = 0
+            openingFading = false
         }
     }
 
@@ -149,7 +249,7 @@ struct LibraryView: View {
         return cleaned.isEmpty ? "未命名" : cleaned
     }
 
-    /// 有书时显示列表，没有书时显示空状态
+    /// 有书时按当前展示方式渲染，没有书时显示空状态
     @ViewBuilder
     private var content: some View {
         if model.books.isEmpty {
@@ -158,26 +258,76 @@ struct LibraryView: View {
                 systemImage: "book.closed",
                 description: Text("点右上角的新建按钮开始写第一本书")
             )
+        } else if viewMode.wrappedValue == .shelf {
+            shelfContent
         } else {
-            List {
-                ForEach(model.books) { book in
-                    Button {
-                        path.append(book.id)
-                    } label: {
-                        BookRow(book: book)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("导出 EPUB") {
-                            exportEPUB(book)
-                        }
-                        Button("删除", role: .destructive) {
-                            bookPendingDeletion = book
-                        }
-                    }
+            listContent
+        }
+    }
+
+    /// 列表模式：一行一本书，显示书名与章节／字数
+    private var listContent: some View {
+        List {
+            ForEach(model.books) { book in
+                Button {
+                    openBook(book)
+                } label: {
+                    BookRow(book: book)
+                }
+                .buttonStyle(PressableButtonStyle())
+                .bookFrameReader(id: book.id)
+                .contextMenu {
+                    bookActions(book)
                 }
             }
         }
+    }
+
+    /// 书架模式：网格展示封面，宽度自适应窗口
+    private var shelfContent: some View {
+        ScrollView {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 132, maximum: 176), spacing: 20, alignment: .top)],
+                alignment: .leading,
+                spacing: 24
+            ) {
+                ForEach(model.books) { book in
+                    Button {
+                        openBook(book)
+                    } label: {
+                        BookShelfItem(book: book, cover: model.covers[book.id])
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                    .bookFrameReader(id: book.id)
+                    .contextMenu {
+                        bookActions(book)
+                    }
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    /// 一本书的右键菜单，列表与书架共用
+    @ViewBuilder
+    private func bookActions(_ book: BookMeta) -> some View {
+        Button("更换封面") {
+            coverTarget = book
+        }
+        Button("导出 EPUB") {
+            exportEPUB(book)
+        }
+        Button("删除", role: .destructive) {
+            bookPendingDeletion = book
+        }
+    }
+
+    /// 把持久化的字符串映射成展示方式枚举
+    private var viewMode: Binding<LibraryViewMode> {
+        Binding(
+            get: { LibraryViewMode(rawValue: viewModeRaw) ?? .list },
+            set: { viewModeRaw = $0.rawValue }
+        )
     }
 
     /// 工具栏右侧的存储位置标识
@@ -218,7 +368,7 @@ struct LibraryView: View {
                     Image(systemName: "xmark")
                         .font(.caption)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
                 .foregroundStyle(.secondary)
                 .help("关闭提示")
             }
@@ -241,6 +391,24 @@ struct LibraryView: View {
     }
 }
 
+/// 点击时轻微缩小并变淡的按钮样式，给「打开一本书」一个即时反馈
+private struct PressableButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// 书库的展示方式
+private enum LibraryViewMode: String {
+    /// 列表：一行一本书
+    case list
+    /// 书架：网格 + 封面
+    case shelf
+}
+
 /// 书库列表中的一行：书名与章节／字数摘要
 private struct BookRow: View {
     let book: BookMeta
@@ -256,5 +424,21 @@ private struct BookRow: View {
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+// MARK: - 打开书的动画坐标
+
+private extension View {
+    /// 记录这本书在屏幕上的位置，供「封面放大」过渡作为起点
+    func bookFrameReader(id: BookID) -> some View {
+        background(
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: BookFramePreferenceKey.self,
+                    value: [id: proxy.frame(in: .global)]
+                )
+            }
+        )
     }
 }

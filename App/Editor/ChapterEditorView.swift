@@ -44,17 +44,31 @@ struct ChapterEditorView: View {
                         Divider()
                     }
 
-                    if showsPreview {
-                        PreviewPane(markdown: model.text)
-                    } else {
-                        MarkdownTextView(
-                            text: $model.text,
-                            documentID: model.selectedChapterID?.rawValue ?? "",
-                            findRanges: matches,
-                            activeFindRange: activeMatch,
-                            scrollTarget: scrollTarget
-                        )
+                    // 大纲用内嵌右栏而不是 .inspector：
+                    // .inspector 挂在 NavigationStack 的 destination 上会让窗口
+                    // 陷入 "Update Constraints in Window" 的布局循环，进入编辑页即卡死。
+                    HStack(spacing: 0) {
+                        if showsPreview {
+                            PreviewPane(markdown: model.text)
+                        } else {
+                            MarkdownTextView(
+                                text: $model.text,
+                                documentID: model.selectedChapterID?.rawValue ?? "",
+                                findRanges: matches,
+                                activeFindRange: activeMatch,
+                                scrollTarget: scrollTarget
+                            )
+                        }
+
+                        if showOutline {
+                            Divider()
+                            OutlinePanel(items: outlineItems) { item in
+                                scrollTarget = item.range
+                            }
+                            .frame(width: 220)
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     Divider()
                     statusBar
@@ -112,11 +126,6 @@ struct ChapterEditorView: View {
                     Label("立即保存", systemImage: "square.and.arrow.down")
                 }
                 .keyboardShortcut("s", modifiers: .command)
-            }
-        }
-        .inspector(isPresented: $showOutline) {
-            OutlinePanel(items: outlineItems) { item in
-                scrollTarget = item.range
             }
         }
         .sheet(isPresented: $showSnapshots) {

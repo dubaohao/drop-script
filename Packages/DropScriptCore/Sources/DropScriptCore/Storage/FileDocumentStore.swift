@@ -77,7 +77,8 @@ public actor FileDocumentStore: DocumentStore {
                     author: book.author,
                     updatedAt: book.updatedAt,
                     chapterCount: chapterMetas.count,
-                    wordCount: chapterMetas.reduce(0) { $0 + $1.wordCount }
+                    wordCount: chapterMetas.reduce(0) { $0 + $1.wordCount },
+                    coverPath: book.coverPath
                 )
             )
         }
@@ -87,6 +88,35 @@ public actor FileDocumentStore: DocumentStore {
     /// 读取一本书的完整元数据
     public func loadBook(_ id: BookID) async throws -> Book {
         try readBook(at: paths.bookDirectory(id))
+    }
+
+    /// 读取一本书的封面图片数据；未设置封面或文件缺失时返回 nil
+    public func coverData(for book: BookID) async throws -> Data? {
+        let meta = try readBook(at: paths.bookDirectory(book))
+        guard let coverPath = meta.coverPath else { return nil }
+
+        let url = paths.bookDirectory(book).appending(path: coverPath)
+        guard fileManager.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
+        return try CoordinatedIO.readData(at: url)
+    }
+
+    /// 写入一本书的封面图片，并更新 book.json 中的封面路径
+    public func setCover(_ data: Data, for book: BookID) async throws {
+        var meta = try readBook(at: paths.bookDirectory(book))
+        let relativePath = "assets/cover." + (CoverImageFormat.fileExtension(for: data) ?? "jpg")
+        let url = paths.bookDirectory(book).appending(path: relativePath)
+        try CoordinatedIO.write(data, to: url)
+
+        // 换了图片格式时清掉旧文件，避免 assets 里堆积无用的封面
+        if let oldPath = meta.coverPath, oldPath != relativePath {
+            let oldURL = paths.bookDirectory(book).appending(path: oldPath)
+            try? fileManager.removeItem(at: oldURL)
+        }
+
+        meta.coverPath = relativePath
+        meta.updatedAt = Date()
+        try writeBook(meta)
+        broadcaster.send(.booksChanged)
     }
 
     /// 新建一本书，并创建章节与插图目录

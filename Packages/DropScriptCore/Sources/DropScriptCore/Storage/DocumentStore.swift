@@ -21,6 +21,12 @@ public protocol DocumentStore: Sendable {
     /// 读取一本书的完整元数据
     func loadBook(_ id: BookID) async throws -> Book
 
+    /// 读取一本书的封面图片数据；未设置封面时返回 nil
+    func coverData(for book: BookID) async throws -> Data?
+
+    /// 写入一本书的封面图片，并更新书库中的封面路径
+    func setCover(_ data: Data, for book: BookID) async throws
+
     /// 新建一本书
     func createBook(title: String) async throws -> Book
 

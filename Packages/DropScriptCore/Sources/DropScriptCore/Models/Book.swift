@@ -40,6 +40,8 @@ public struct BookMeta: Identifiable, Hashable, Sendable {
     public var updatedAt: Date
     public var chapterCount: Int
     public var wordCount: Int
+    /// 封面在书包内的相对路径；没有设置封面时为 nil
+    public var coverPath: String?
 
     /// 创建书库条目摘要
     public init(
@@ -48,7 +50,8 @@ public struct BookMeta: Identifiable, Hashable, Sendable {
         author: String,
         updatedAt: Date,
         chapterCount: Int,
-        wordCount: Int
+        wordCount: Int,
+        coverPath: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -56,5 +59,6 @@ public struct BookMeta: Identifiable, Hashable, Sendable {
         self.updatedAt = updatedAt
         self.chapterCount = chapterCount
         self.wordCount = wordCount
+        self.coverPath = coverPath
     }
 }
