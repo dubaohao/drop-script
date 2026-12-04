@@ -37,6 +37,8 @@ public struct BookMeta: Identifiable, Hashable, Sendable {
     public var id: BookID
     public var title: String
     public var author: String
+    /// 书籍创建时间，数据层保留；界面当前只展示更新时间
+    public var createdAt: Date
     public var updatedAt: Date
     public var chapterCount: Int
     public var wordCount: Int
@@ -48,6 +50,7 @@ public struct BookMeta: Identifiable, Hashable, Sendable {
         id: BookID,
         title: String,
         author: String,
+        createdAt: Date,
         updatedAt: Date,
         chapterCount: Int,
         wordCount: Int,
@@ -56,6 +59,7 @@ public struct BookMeta: Identifiable, Hashable, Sendable {
         self.id = id
         self.title = title
         self.author = author
+        self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.chapterCount = chapterCount
         self.wordCount = wordCount

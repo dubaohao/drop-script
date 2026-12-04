@@ -9,6 +9,14 @@ import UIKit
 private typealias CoverPlatformImage = UIImage
 #endif
 
+/// 书库展示用的更新时间文案：今年省略年份，跨年显示完整年月日
+func libraryUpdatedText(_ date: Date) -> String {
+    if Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year) {
+        return "更新于 \(date.formatted(.dateTime.month().day()))"
+    }
+    return "更新于 \(date.formatted(.dateTime.year().month().day()))"
+}
+
 /// 书架网格中的一本书：封面、书名与章节／字数摘要
 struct BookShelfItem: View {
     let book: BookMeta
@@ -54,25 +62,29 @@ struct BookCoverView: View {
     }
 
     /// 自动生成的封面：首字 + 由书名决定的固定渐变，同一本书每次颜色一致
+    /// 首字字号按封面宽度等比缩放，保证列表缩略图里也能完整显示
     private var generatedCover: some View {
-        LinearGradient(
-            colors: [
-                Color(hue: hue, saturation: 0.52, brightness: 0.78),
-                Color(
-                    hue: (hue + 0.07).truncatingRemainder(dividingBy: 1),
-                    saturation: 0.62,
-                    brightness: 0.5
-                )
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .overlay(alignment: .bottomLeading) {
-            Text(String(title.prefix(1)))
-                .font(.system(size: 44, weight: .bold, design: .serif))
-                .foregroundStyle(.white.opacity(0.92))
-                .padding(12)
-                .lineLimit(1)
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            LinearGradient(
+                colors: [
+                    Color(hue: hue, saturation: 0.52, brightness: 0.78),
+                    Color(
+                        hue: (hue + 0.07).truncatingRemainder(dividingBy: 1),
+                        saturation: 0.62,
+                        brightness: 0.5
+                    )
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .overlay(alignment: .bottomLeading) {
+                Text(String(title.prefix(1)))
+                    .font(.system(size: max(14, width * 0.36), weight: .bold, design: .serif))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .padding(width * 0.09)
+                    .lineLimit(1)
+            }
         }
     }
 

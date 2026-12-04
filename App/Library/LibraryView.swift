@@ -278,7 +278,7 @@ struct LibraryView: View {
                 Button {
                     openBook(book)
                 } label: {
-                    BookRow(book: book)
+                    BookRow(book: book, cover: model.covers[book.id])
                 }
                 .buttonStyle(PressableButtonStyle())
                 .bookFrameReader(id: book.id)
@@ -438,19 +438,32 @@ private enum LibraryViewMode: String {
     case shelf
 }
 
-/// 书库列表中的一行：书名与章节／字数摘要
+/// 书库列表中的一行：缩略封面 + 书名、章节字数与更新时间
 private struct BookRow: View {
     let book: BookMeta
+    let cover: Data?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(book.title)
-                .font(.headline)
-            Text("\(book.chapterCount) 章 · \(book.wordCount) 字")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 12) {
+            BookCoverView(title: book.title, imageData: cover)
+                .frame(width: 56, height: 75)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(book.title)
+                    .font(.headline)
+                    .lineLimit(1)
+                Text("\(book.chapterCount) 章 · \(book.wordCount) 字")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(libraryUpdatedText(book.updatedAt))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer(minLength: 0)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }

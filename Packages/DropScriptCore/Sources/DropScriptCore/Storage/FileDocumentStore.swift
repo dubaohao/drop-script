@@ -75,6 +75,7 @@ public actor FileDocumentStore: DocumentStore {
                     id: book.id,
                     title: book.title,
                     author: book.author,
+                    createdAt: book.createdAt,
                     updatedAt: book.updatedAt,
                     chapterCount: chapterMetas.count,
                     wordCount: chapterMetas.reduce(0) { $0 + $1.wordCount },
