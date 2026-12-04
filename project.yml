@@ -36,9 +36,13 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dubaohao.dropscript
-        PRODUCT_NAME: DropScript
+        # 显示名与可执行文件名统一为带空格的 "Drop Script"，
+        # 避免菜单栏/Dock/Finder 出现无空格的 DropScript。
+        PRODUCT_NAME: Drop Script
         GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: Drop Script
+        INFOPLIST_KEY_CFBundleName: Drop Script
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
